@@ -3,19 +3,43 @@
   "packageRules": [
     {
       "description": "GitHub Actions run with the repo token: wait for a compromised release to be caught before updating",
-      "matchManagers": ["github-actions"],
+      "matchManagers": [
+        "github-actions"
+      ],
       "minimumReleaseAge": "7 days"
     },
     {
-      "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["patch", "minor"],
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "patch",
+        "minor"
+      ],
       "groupName": "GitHub Actions Updates",
       "automerge": true
     },
     {
-      "managers": ["gomod"],
+      "managers": [
+        "gomod"
+      ],
       "commitMessagePrefix": "fix(deps): ",
-      "postUpdateOptions": ["gomodTidy"]
+      "postUpdateOptions": [
+        "gomodTidy"
+      ]
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Prometheus image used by `make test-prometheus-rules`",
+      "managerFilePatterns": [
+        "/^Makefile$/"
+      ],
+      "matchStrings": [
+        "PROMETHEUS_IMAGE = (?<depName>[^:\\s]+):(?<currentValue>\\S+)"
+      ],
+      "datasourceTemplate": "docker"
     }
   ]
 }

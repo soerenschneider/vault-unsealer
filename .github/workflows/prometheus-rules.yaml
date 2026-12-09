@@ -1,0 +1,27 @@
+---
+name: prometheus-rules
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "contrib/prometheus/**"
+      - "Makefile"
+      - ".github/workflows/prometheus-rules.yaml"
+  pull_request:
+    paths:
+      - "contrib/prometheus/**"
+      - "Makefile"
+      - ".github/workflows/prometheus-rules.yaml"
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: check and test alerting rules
+        run: make test-prometheus-rules

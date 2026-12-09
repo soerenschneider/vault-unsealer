@@ -1,0 +1,129 @@
+# Prometheus alerting rules for vault-unsealer.
+#
+# Thresholds assume the defaults of the examples (check_interval_s: 60). If you use a longer check interval, raise the
+# threshold of VaultUnsealerChecksStale to about 3x your interval.
+#
+# Validate and test with:
+#   promtool check rules contrib/prometheus/alerts.yaml
+#   promtool test rules contrib/prometheus/alerts_test.yaml
+groups:
+  - name: vault-unsealer
+    rules:
+      - alert: VaultSealed
+        expr: vault_unsealer_agent_unsealed_bool == 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Vault instance {{ $labels.vault_instance }} is sealed"
+          description: >-
+            {{ $labels.vault_instance }} has been reported sealed by {{ $labels.instance }} for more than 10 minutes,
+            vault-unsealer was unable to unseal it. Check the unsealer logs and the health of the key sources.
+
+      - alert: VaultUnsealFailing
+        expr: increase(vault_unsealer_agent_unseal_errors_total{error="unseal_failed"}[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Unsealing {{ $labels.vault_instance }} fails"
+          description: >-
+            {{ $labels.instance }} failed to submit unseal key shares to {{ $labels.vault_instance }}
+            ({{ $value | humanize }} errors within the last 15 minutes).
+
+      - alert: VaultSealStatusQueryFailing
+        expr: increase(vault_unsealer_agent_unseal_errors_total{error="sealed_query_failed"}[15m]) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Seal status of {{ $labels.vault_instance }} can not be queried"
+          description: >-
+            {{ $labels.instance }} has been unable to query the seal status of {{ $labels.vault_instance }} for
+            more than 15 minutes. The instance may be down or unreachable (network, DNS, TLS), and won't be unsealed
+            automatically while this persists.
+
+      - alert: VaultUnsealerChecksStale
+        expr: time() - vault_unsealer_agent_last_check_timestamp_seconds > 900
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Seal status of {{ $labels.vault_instance }} is not being checked"
+          description: >-
+            {{ $labels.instance }} last checked {{ $labels.vault_instance }}
+            {{ $value | humanizeDuration }} ago. The agent may be stuck.
+
+      - alert: VaultUnsealerAllKeySourcesFailing
+        expr: max by (job, instance, cluster) (vault_unsealer_unseal_key_retriever_healthy_bool) == 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "All unseal key sources of cluster {{ $labels.cluster }} are failing"
+          description: >-
+            The last check of every key source of cluster {{ $labels.cluster }} on {{ $labels.instance }} failed.
+            Sealed instances of this cluster can not be unsealed automatically.
+
+      - alert: VaultUnsealerKeySourceFailing
+        expr: vault_unsealer_unseal_key_retriever_healthy_bool == 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Unseal key source {{ $labels.retriever }} of cluster {{ $labels.cluster }} is failing"
+          description: >-
+            The last check of key source {{ $labels.retriever }} (cluster {{ $labels.cluster }}) on
+            {{ $labels.instance }} failed. Its key share will be missing when the cluster needs to be unsealed. The
+            value is only updated every key_check_interval_s, restart vault-unsealer to re-check immediately.
+
+      - alert: VaultUnsealerKeyRetrievalErrors
+        expr: increase(vault_unsealer_unseal_key_retrieval_errors_total[30m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Retrieving unseal keys from {{ $labels.retriever }} fails"
+          description: >-
+            {{ $labels.instance }} failed to retrieve a key share from {{ $labels.retriever }} (cluster
+            {{ $labels.cluster }}), {{ $value | humanize }} errors within the last 30 minutes.
+
+      - alert: VaultUnsealerDiscoveryFailing
+        expr: increase(vault_unsealer_agent_endpoint_discovery_errors_total[15m]) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Discovery of the instances of cluster {{ $labels.cluster }} fails"
+          description: >-
+            {{ $labels.instance }} has been unable to discover the instances of cluster {{ $labels.cluster }} via
+            DNS SRV for more than 15 minutes. The instances of the last successful lookup are still checked.
+
+      - alert: VaultUnsealerNoInstances
+        expr: vault_unsealer_agent_instances == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No instances found for cluster {{ $labels.cluster }}"
+          description: >-
+            The last discovery of cluster {{ $labels.cluster }} on {{ $labels.instance }} returned no instances,
+            nothing is being watched.
+
+      - alert: VaultUnsealerDown
+        # Matches only targets that exposed vault-unsealer metrics within the last day, independent of the job name.
+        expr: (up == 0) and on (job, instance) max_over_time(vault_unsealer_version[1d])
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "vault-unsealer {{ $labels.instance }} is down"
+          description: >-
+            Prometheus has been unable to scrape vault-unsealer on {{ $labels.instance }} (job {{ $labels.job }})
+            for more than 5 minutes. Vault instances it watches won't be unsealed automatically.
+
+      - alert: VaultUnsealerRestarting
+        expr: changes(vault_unsealer_start_time_seconds[1h]) > 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "vault-unsealer {{ $labels.instance }} is restarting frequently"
+          description: >-
+            vault-unsealer on {{ $labels.instance }} restarted {{ $value }} times within the last hour. Invalid
+            configuration terminates the process, check its logs.

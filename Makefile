@@ -4,6 +4,10 @@ MODULE = github.com/soerenschneider/$(BINARY_NAME)/v2
 CHECKSUM_FILE = checksum.sha256
 SIGNATURE_KEYFILE = ~/.signify/github.sec
 DOCKER_PREFIX = ghcr.io/soerenschneider
+PROMETHEUS_RULES_DIR = contrib/prometheus
+PROMETHEUS_IMAGE = docker.io/prom/prometheus:v3.1.0
+# override to use a local binary: make test-prometheus-rules PROMTOOL=promtool
+PROMTOOL ?= docker run --rm -v "$(CURDIR)/$(PROMETHEUS_RULES_DIR):/rules:ro" -w /rules --entrypoint promtool $(PROMETHEUS_IMAGE)
 
 # Reproducible builds: pin the compiler to the toolchain declared in go.mod, strip
 # local paths and VCS metadata, and clear the build ID so identical sources yield
@@ -19,6 +23,10 @@ tests:
 	go test ./... -race -covermode=atomic -coverprofile=coverage.out
 	go tool cover -html=coverage.out -o=coverage.html
 	go tool cover -func=coverage.out -o=coverage.out
+
+test-prometheus-rules:
+	cd $(PROMETHEUS_RULES_DIR) && $(PROMTOOL) check rules alerts.yaml
+	cd $(PROMETHEUS_RULES_DIR) && $(PROMTOOL) test rules alerts_test.yaml
 
 clean:
 	git diff --quiet || { echo 'Dirty work tree' ; false; }

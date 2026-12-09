@@ -497,6 +497,10 @@ Store the resulting string where the retriever expects the key share (transit pl
 
 Metrics are exposed in Prometheus format on `http://<prometheus_addr>/metrics`.
 
+A ready-to-import Grafana dashboard is available at [`contrib/grafana/vault-unsealer.json`](contrib/grafana/vault-unsealer.json).
+It shows seal status per instance, unseal errors, key source health, instance discovery and process metrics, and can be
+filtered by job, unsealer instance, cluster and Vault instance.
+
 | Metric                                                | Type    | Labels                    | Description |
 |-------------------------------------------------------|---------|---------------------------|-------------|
 | `vault_unsealer_version`                              | gauge   | `version`, `hash`         | Always `1`; build info. |
@@ -509,17 +513,22 @@ Metrics are exposed in Prometheus format on `http://<prometheus_addr>/metrics`.
 | `vault_unsealer_agent_instances`                      | gauge   | `cluster`                 | Number of instances of a cluster found by the last successful discovery (static `endpoints` or DNS SRV). |
 | `vault_unsealer_agent_endpoint_discovery_errors_total` | counter | `cluster`                | Failed DNS SRV lookups, see [`endpoints_srv`](#discovering-instances-via-dns-srv). |
 
-Example alerts:
+Ready-to-use alerting rules are available at [`contrib/prometheus/alerts.yaml`](contrib/prometheus/alerts.yaml)
+(lint and unit-test them with `make test-prometheus-rules`):
 
-```yaml
-- alert: VaultSealed
-  expr: vault_unsealer_agent_unsealed_bool == 0
-  for: 10m
-- alert: VaultUnsealerStale
-  expr: time() - vault_unsealer_agent_last_check_timestamp_seconds > 3 * 300
-- alert: VaultUnsealerKeySourceFailing
-  expr: vault_unsealer_unseal_key_retriever_healthy_bool == 0
-```
+| Alert                               | Severity | Fires when |
+|-------------------------------------|----------|------------|
+| `VaultSealed`                       | critical | An instance has been sealed for 10 minutes. |
+| `VaultUnsealerAllKeySourcesFailing` | critical | Every key source of a cluster failed its last check. |
+| `VaultUnsealerDown`                 | critical | A target that exposed vault-unsealer metrics can't be scraped for 5 minutes. |
+| `VaultUnsealFailing`                | warning  | Submitting unseal key shares failed within the last 15 minutes. |
+| `VaultSealStatusQueryFailing`       | warning  | The seal status of an instance can't be queried for 15 minutes. |
+| `VaultUnsealerChecksStale`          | warning  | An instance hasn't been checked for 15 minutes (assumes `check_interval_s: 60`, raise for longer intervals). |
+| `VaultUnsealerKeySourceFailing`     | warning  | A key source failed its last check. |
+| `VaultUnsealerKeyRetrievalErrors`   | warning  | Retrieving a key share failed within the last 30 minutes. |
+| `VaultUnsealerDiscoveryFailing`     | warning  | DNS SRV discovery keeps failing for 15 minutes. |
+| `VaultUnsealerNoInstances`          | warning  | Discovery found no instances for 10 minutes. |
+| `VaultUnsealerRestarting`           | warning  | The process restarted more than 3 times within an hour. |
 
 ## Security Considerations
 
