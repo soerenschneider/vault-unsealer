@@ -50,7 +50,7 @@ jobs:
       - name: build binaries and checksums
         run: make release VERSION="${TAG}"
 
-      - uses: sigstore/cosign-installer@v4.1.3
+      - uses: sigstore/cosign-installer@v4.1.4
 
       - name: sign checksums with cosign
         # keyless: the identity of this workflow is certified via GitHub's OIDC token and logged in Rekor
